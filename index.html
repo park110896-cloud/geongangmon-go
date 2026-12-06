@@ -933,9 +933,9 @@ function badgeTex(kind, c1, c2) {
   var t = new THREE.CanvasTexture(cv); t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 var MAP_SPAWNS = [
-  { at: '학생회관', dx: 16, dy: 14, mission: true, label: '근육몬' },
-  { at: '정문', dx: 30, dy: -6, wild: true, id: 'w1', label: '야생 활동견' },
-  { at: '대양홀', dx: 18, dy: -14, label: '???' }, { at: '박물관', dx: 16, dy: 12, label: '???' }
+  { nm: '군자역', sx: 473, sy: 746, dx: 16, dy: -12, mission: true, label: '근육몬' },
+  { nm: '건대입구역', sx: -360, sy: -1116, dx: 18, dy: 14, wild: true, id: 'w1', label: '야생 활동견' },
+  { nm: '어린이대공원역', sx: 17, sy: -321, dx: -18, dy: -12, label: '???' }, { nm: '건대입구역', sx: -360, sy: -1116, dx: -24, dy: -10, label: '???' }
 ];
 
 function MapStage(host) {
@@ -1104,12 +1104,11 @@ function MapStage(host) {
   // 몬스터
   this.spawns = [];
   MAP_SPAWNS.forEach(function (sp) {
-    var b = M.by[sp.at]; if (!b) return;
     if (sp.wild && (data.wild || []).indexOf(sp.id) >= 0) return;
-    var base = self.sp[sp.at] || b.c, pf = mFree(M, base[0] + sp.dx, base[1] + sp.dy, 0);
+    var base = [sp.sx, sp.sy], pf = mFree(M, base[0] + sp.dx, base[1] + sp.dy, 0);
     var mon = buildMonster(!(sp.mission || sp.wild), sp.wild ? 'd_dog' : 'd_muscle', false, true), g = new THREE.Group(); mon.group.scale.setScalar(1.25); mon.group.position.y = GLB[sp.wild ? 'd_dog' : 'd_muscle'] ? 2.35 : 3.2; g.add(mon.group);
     var ring = new THREE.Mesh(new THREE.RingGeometry(4.6, 5.2, 24), new THREE.MeshBasicMaterial({ color: sp.mission ? 0xFFB534 : (sp.wild ? 0x7FFFD0 : 0xFFFFFF), transparent: true, opacity: 0.75, side: THREE.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.5; g.add(ring);
-    g.position.set(pf[0], 0, -pf[1]); g.scale.setScalar(2.1); g.userData = { kind: 'mon', mission: !!sp.mission, wild: !!sp.wild, id: sp.id, label: sp.label, at: sp.at };
+    g.position.set(pf[0], 0, -pf[1]); g.scale.setScalar(2.1); g.userData = { kind: 'mon', mission: !!sp.mission, wild: !!sp.wild, id: sp.id, label: sp.label, at: sp.nm };
     sc.add(g); self.spawns.push({ g: g, mon: mon, ring: ring, mission: !!sp.mission }); self.pick.push(g);
     self.addLabel(sp.label, g.position, 34, (sp.mission || sp.wild) ? 'm mon' : 'mon');
   });
