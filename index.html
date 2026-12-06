@@ -956,9 +956,10 @@ function badgeTex(kind, c1, c2) {
   var t = new THREE.CanvasTexture(cv); t.anisotropy = 4; t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 var MAP_SPAWNS = [
-  { nm: '군자역', sx: 473, sy: 746, dx: 16, dy: -12, mission: true, label: '근육몬' },
-  { nm: '건대입구역', sx: -360, sy: -1116, dx: 18, dy: 14, wild: true, id: 'w1', label: '야생 활동견' },
-  { nm: '어린이대공원역', sx: 17, sy: -321, dx: -18, dy: -12, label: '???' }, { nm: '건대입구역', sx: -360, sy: -1116, dx: -24, dy: -10, label: '???' }
+  { nm: '학생회관', sx: 98, sy: -94, dx: -24, dy: 26, mission: true, label: '근육몬' },
+  { nm: '정문', sx: 196, sy: -122, dx: 30, dy: 24, wild: true, id: 'w1', label: '야생 활동견' },
+  { nm: '건대입구역', sx: -360, sy: -1116, dx: 18, dy: 14, wild: true, id: 'w2', label: '야생 활동견' },
+  { nm: '어린이대공원역', sx: 17, sy: -321, dx: -18, dy: -12, label: '???' }, { nm: '군자역', sx: 473, sy: 746, dx: 16, dy: -12, label: '???' }, { nm: '건대입구역', sx: -360, sy: -1116, dx: -24, dy: -10, label: '???' }
 ];
 
 function MapStage(host) {
@@ -1139,7 +1140,7 @@ function MapStage(host) {
   // 기획 중인 건물별 몬스터 (건물 이름을 딴 진화 라인의 1단계)
   this.plans = [];
   var spots = [];
-  PLAN.forEach(function (f, fi) { spots.push({ at: f.bld, key: f.m[0][0], name: f.m[0][1], fi: fi, dx: f.bld === '율곡관' ? 24 : (f.bld === '용덕관' ? -24 : (f.bld === '군자관' ? 22 : -28)), dy: f.bld === '율곡관' ? -14 : (f.bld === '광개토관' ? 20 : 14) }); });
+  PLAN.forEach(function (f, fi) { spots.push({ at: f.bld, key: planShow(fi).k, name: planShow(fi).n, fi: fi, dx: f.bld === '율곡관' ? 24 : (f.bld === '용덕관' ? -24 : (f.bld === '군자관' ? 22 : -28)), dy: f.bld === '율곡관' ? -14 : (f.bld === '광개토관' ? 20 : 14) }); });
   spots.push({ at: '주차타워', key: 'serin', name: '세린이', leg: true, dx: 13, dy: 12 });
   spots.forEach(function (sp) {
     var b = M.by[sp.at]; if (!b) return;
@@ -1149,9 +1150,9 @@ function MapStage(host) {
     paint(null); var im = new Image(); im.onload = function () { paint(im); }; im.src = PLAN_ART[sp.key];
     var spr = new THREE.Sprite(new THREE.SpriteMaterial({ map: tex, toneMapped: false, transparent: true, depthTest: false, depthWrite: false, fog: false })); spr.scale.set(17, 17, 1); spr.position.y = 22; spr.renderOrder = 22; g.add(spr);
     var ring = new THREE.Mesh(new THREE.RingGeometry(4.6, 5.2, 24), new THREE.MeshBasicMaterial({ color: sp.leg ? 0xFFB534 : 0xEF7F96, transparent: true, opacity: 0.8, side: THREE.DoubleSide, depthWrite: false })); ring.rotation.x = -Math.PI / 2; ring.position.y = 0.5; g.add(ring);
-    g.position.set(pf[0], 0, -pf[1]); g.userData = { kind: 'plan', f: sp.fi, i: 0, leg: !!sp.leg };
-    sc.add(g); self.plans.push({ spr: spr }); self.pick.push(g);
-    self.addLabel(sp.name, g.position, 36, 'mon');
+    g.position.set(pf[0], 0, -pf[1]); g.userData = { kind: 'plan', f: sp.fi, i: sp.leg ? 0 : planShow(sp.fi).i, leg: !!sp.leg };
+    sc.add(g); self.plans.push({ spr: spr, g: g, fi: sp.fi, leg: !!sp.leg, redo: function (k) { var im2 = new Image(); im2.onload = function () { paint(im2); }; im2.src = PLAN_ART[k]; } }); self.pick.push(g);
+    self.addLabel(sp.leg ? sp.name : sp.at, g.position, 36, 'mon');
   });
 
   // 지하철역 표시 (어린이대공원역(세종대), 군자역, 건대입구역)
@@ -2052,6 +2053,145 @@ document.addEventListener('click', function (e) {
   else if (a === 'rvok') reviewAct(t.dataset.id, false);
   else if (a === 'rvbad') reviewAct(t.dataset.id, true);
 });
+
+/* ===== v7 시범: 건물 몬스터 (2D) — 1단계는 건물 근처에서 포획, 진화형은 그 건물에서 건강 미션을 하면 포획 ===== */
+if (!soc.plan) soc.plan = { caught: {}, done: {} };
+var PLAN_PTS = [30, 40, 50], PLAN_NEAR = 90, PLAN_NEED = [0, 1, 3], PLAN_SEC = 10;
+function planBpos(bld) { try { var M = mapPrep(), p = (mapStage && mapStage.sp && mapStage.sp[bld]) || (M.by[bld] && M.by[bld].c); return p || null; } catch (e) { return null; } }
+function planDist(bld) { var p = planBpos(bld); if (!p) return null; return Math.round(Math.hypot(mapState.x - p[0], mapState.z + p[1])); }
+function planDone(fi) { var d = soc.plan.done[PLAN[fi].bld] || {}; return Object.keys(d).length; }
+function planCaught(fi, i) { return !!soc.plan.caught[PLAN[fi].m[i][0]]; }
+function planState(fi, i) {   // 'caught' | 'ready' | 'needmis' | 'needprev'
+  if (planCaught(fi, i)) return 'caught';
+  if (i > 0 && !planCaught(fi, i - 1)) return 'needprev';
+  if (planDone(fi) < PLAN_NEED[i]) return 'needmis';
+  return 'ready';
+}
+function planShow(fi) { var i = 0; while (i < 2 && planCaught(fi, i)) i++; var m = PLAN[fi].m[i]; return { i: i, k: m[0], n: m[1] }; }
+function planRefresh() {
+  try { if (mapStage && mapStage.plans) mapStage.plans.forEach(function (p) { if (p.leg || p.fi == null) return; var s = planShow(p.fi); p.redo(s.k); if (p.g) p.g.userData.i = s.i; }); } catch (e) {}
+}
+var planTimer = null;
+function planKill() { clearInterval(planTimer); planTimer = null; }
+
+function openPlanMon(fi, i) {
+  planKill();
+  var f = PLAN[fi], m = f.m[i], st = planState(fi, i), d = planDist(f.bld), near = d != null && d <= PLAN_NEAR, done = soc.plan.done[f.bld] || {}, n = planDone(fi);
+  var mis = f.mission.split(', ');
+  var tag = st === 'caught' ? '잡음' : (st === 'ready' ? '잡을 수 있어요' : '잠김');
+  var h = '<div class="info"><img src="' + PLAN_ART[m[0]] + '" alt="" style="display:block;width:132px;height:132px;margin:0 auto 10px' + (st === 'caught' ? '' : ';filter:' + (st === 'ready' ? 'none' : 'brightness(.55) grayscale(.6)')) + '">' +
+    '<h3 style="text-align:center">' + m[1] + '</h3><div class="sub" style="text-align:center"><span class="tagx">시범</span>' + (i + 1) + ' / 3단계 · ' + f.dept + '</div>' +
+    '<div class="box"><b>속성</b> ' + m[2] + '<br>' + m[3] + '</div>';
+  var msg;
+  if (st === 'caught') msg = '이미 잡았어요. 도감에 올라갔어요.';
+  else if (st === 'needprev') msg = '먼저 ' + f.m[i - 1][1] + '을(를) 잡아야 해요.';
+  else if (st === 'needmis') msg = f.bld + '에서 건강 미션을 ' + (PLAN_NEED[i] - n) + '개 더 하면 잡을 수 있어요.';
+  else msg = d == null ? '지도에서 ' + f.bld + ' 근처로 가 보세요.' : (near ? '지금 잡을 수 있어요. +' + PLAN_PTS[i] + '포인트' : f.bld + '에서 약 ' + d + ' m 떨어져 있어요. ' + (d - PLAN_NEAR) + ' m 더 가까이 가면 잡을 수 있어요.');
+  h += '<div class="box">' + msg + '</div>';
+  if (st === 'ready' && near) h += '<button type="button" class="btn gold" data-act="plancatch" data-f="' + fi + '" data-i="' + i + '">잡으러 가기</button>';
+  h += '<div class="box"><b>' + f.bld + ' 건강 미션</b> (' + n + ' / 3)<div style="margin-top:8px">' + mis.map(function (t, k) {
+    var ok = !!done[k];
+    return '<div style="display:flex;align-items:center;gap:8px;margin:6px 0"><span style="flex:1">' + (ok ? '✓ ' : '') + t + '</span>' +
+      (ok ? '<span class="tagx">완료</span>' : (near ? '<button type="button" class="btn" style="margin:0;padding:6px 12px;width:auto" data-act="planmis" data-f="' + fi + '" data-k="' + k + '">하기 +10P</button>' : '<span class="muted" style="font-size:12px">건물 근처에서</span>')) + '</div>';
+  }).join('') + '</div></div>';
+  h += '<div class="box">진화 순서: ' + f.m.map(function (x, k) { return (planCaught(fi, k) ? '✓' : '') + (k === i ? '<b>' + x[1] + '</b>' : x[1]); }).join(' › ') +
+    '<br><span class="muted" style="font-size:12px">시범: 1단계는 건물 근처에서, 2단계는 미션 1개, 3단계는 미션 3개를 하면 잡을 수 있어요. 실제 계획은 미션 15회 · 60회예요.</span></div>' +
+    '<button type="button" class="btn ghost" data-act="infoclose">닫기</button></div>';
+  $('infoBody').innerHTML = h; $('infoSheet').classList.add('open');
+}
+
+var PLAN_HOW = {
+  '아침 식사': '아침 식사 사진이나 기록을 남겨 보세요.', '채소·과일 섭취': '채소나 과일을 한 접시 먹어 보세요.', '균형 잡힌 식사': '탄수화물·단백질·채소를 함께 챙겨 보세요.',
+  '준비운동': '목, 어깨, 발목을 천천히 돌려 풀어 주세요.', '수분 섭취': '물 한 컵을 천천히 마셔 보세요.', '충분한 회복 및 정리운동': '숨을 고르며 다리와 허리를 늘려 주세요.',
+  '손목 스트레칭': '손목을 위아래로 천천히 꺾어 늘려 주세요.', '작업 중 휴식': '화면에서 눈을 떼고 멀리 보세요.', '바른 자세 유지': '허리를 펴고 어깨를 내려 주세요.',
+  '명상': '눈을 감고 숨을 천천히 쉬어 보세요.', '규칙적 식사': '끼니를 거르지 않는 계획을 떠올려 보세요.', '하루 30분 캠퍼스 산책': '캠퍼스를 걸으며 몸을 풀어 보세요.'
+};
+function planMission(fi, k) {
+  var f = PLAN[fi], t = f.mission.split(', ')[k], left = PLAN_SEC, tok = {};
+  planKill();
+  var draw = function () {
+    $('infoBody').innerHTML = '<div class="info"><h3>' + t + '</h3><div class="sub"><span class="tagx">시범</span>' + f.bld + '</div>' +
+      '<div class="box">' + (PLAN_HOW[t] || '안내에 따라 해 보세요.') + '</div>' +
+      '<div class="coin" style="text-align:center;margin:10px 0"><strong style="font-size:56px">' + left + '</strong></div>' +
+      '<div class="box muted" style="font-size:12px">시범 버전은 시간이 지나면 완료돼요. 실제로는 사진이나 기록으로 확인할 계획이에요.</div>' +
+      '<button type="button" class="btn ghost" data-act="planback" data-f="' + fi + '">그만두기</button></div>';
+  };
+  draw();
+  planTimer = setInterval(function () {
+    if (!$('infoSheet').classList.contains('open')) return planKill();
+    left--; if (left > 0) return draw();
+    planKill();
+    var g = gain(10); soc.plan.done[f.bld] = soc.plan.done[f.bld] || {}; soc.plan.done[f.bld][k] = 1; mark('plan'); socSave();
+    toast(t + ' 완료!' + (g > 0 ? ' +' + g + '포인트' : ' (오늘 포인트 상한)')); render();
+    openPlanMon(fi, planShow(fi).i);
+  }, 1000);
+}
+
+/* ---- 2D 카메라 포획 ---- */
+function planAR(fi, i) {
+  var f = PLAN[fi], m = f.m[i];
+  try { unmountHero(); } catch (e) {}
+  ar.canCapture = true; ar.cameraOn = false; ar.wild = null; ar.stage = null; ar.busy = false; ar.p2 = { fi: fi, i: i };
+  var L = $('ar'); L.classList.add('open');
+  L.innerHTML = '<div class="arbg" id="arBg"><div class="envbg"></div></div><div class="arhost" id="arHost" style="display:grid;place-items:center"><img id="p2img" class="p2d" src="' + PLAN_ART[m[0]] + '" alt="' + m[1] + '"></div>' +
+    '<div class="top"><button class="x" type="button" data-act="arclose" aria-label="닫기">✕</button><div class="pill"><b>' + m[1] + '</b><span>+' + PLAN_PTS[i] + '포인트</span></div>' +
+    '<button class="x" type="button" data-act="artoggle" id="arCam" aria-label="카메라 켜고 끄기">AR</button></div>' +
+    '<p class="arhint" id="arHint">건강볼이나 ' + m[1] + '을(를) 눌러 잡아 보세요.</p><div class="bar"><div class="ballrow"><img class="ball" id="p2ball" src="' + ART.bolt + '" alt="건강볼" draggable="false"></div></div>';
+  startArCamera();
+  var go = function (e) { if (e) e.preventDefault(); planThrow(); };
+  $('p2ball').addEventListener('click', go); $('p2img').addEventListener('click', go);
+}
+function planThrow() {
+  if (ar.busy || !ar.p2) return; ar.busy = true;
+  var p = ar.p2, ball = $('p2ball'), mon = $('p2img'), L = $('ar'), lr = L.getBoundingClientRect(), br = ball.getBoundingClientRect(), mr = mon.getBoundingClientRect();
+  var x0 = br.left + br.width / 2 - lr.left, y0 = br.top + br.height / 2 - lr.top, x1 = mr.left + mr.width / 2 - lr.left, y1 = mr.top + mr.height / 2 - lr.top, W = br.width;
+  var h = $('arHint'); if (h) h.textContent = '';
+  var row = ball.parentNode; row.style.minHeight = row.offsetHeight + 'px'; L.appendChild(ball); ball.style.cssText = 'position:absolute;left:0;top:0;margin:0;bottom:auto;z-index:12;';
+  var t0 = performance.now(), dur = 650;
+  var place = function (x, y, sc, rot) { ball.style.transform = 'translate(' + (x - W / 2) + 'px,' + (y - W / 2) + 'px) scale(' + sc + ') rotate(' + rot + 'deg)'; };
+  (function fly(now) {
+    var k = Math.min(1, (now - t0) / dur), e = 1 - Math.pow(1 - k, 2);
+    place(x0 + (x1 - x0) * e, y0 + (y1 - y0) * e - Math.sin(k * Math.PI) * 70, 1 - 0.5 * e, k * 720);
+    if (k < 1) return requestAnimationFrame(fly);
+    mon.style.transition = 'transform .9s ease-in, opacity .9s ease-in'; mon.style.transform = 'scale(.05) rotate(540deg)'; mon.style.opacity = '0';
+    setTimeout(function () {
+      planCatch(p.fi, p.i);
+      ball.style.display = 'none'; ar.busy = false; ar.p2 = null; closeAR();
+      setTimeout(function () { openPlanMon(p.fi, planShow(p.fi).i === p.i ? p.i : Math.min(2, p.i + 1)); }, 200);
+    }, 950);
+  })(performance.now());
+}
+function planCatch(fi, i) {
+  var f = PLAN[fi], m = f.m[i]; if (planCaught(fi, i)) return;
+  var g = gain(PLAN_PTS[i]); soc.plan.caught[m[0]] = Date.now(); mark('plan'); socSave();
+  if (IS_DEMO) ds.catches.push({ missionId: 'plan', monster: m[1], coins: g, points: 0 });
+  toast(m[1] + ' 포획!' + (g > 0 ? ' ' + g + '포인트를 받았어요.' : ' 오늘 포인트 상한에 도달했어요.')); planRefresh();
+}
+
+/* ---- 도감: 건물 몬스터 ---- */
+planDex = function () {
+  var h = '', total = 0, got = 0;
+  PLAN.forEach(function (f, fi) {
+    h += '<div class="fam"><h4>' + f.t + '</h4><div class="frow">';
+    f.m.forEach(function (m, i) {
+      var have = planCaught(fi, i); total++; if (have) got++;
+      h += (i ? '<span class="arw">›</span>' : '') + '<div class="t' + (have ? ' have' : '') + '" data-act="planmon" data-f="' + fi + '" data-i="' + i + '" style="cursor:pointer"><img class="' + (have ? '' : 'sil') + '" src="' + PLAN_ART[m[0]] + '" alt="" style="width:100%;max-width:104px;height:auto;aspect-ratio:1"><b>' + (have || i === 0 ? m[1] : '???') + '</b></div>';
+    });
+    h += '</div><div class="muted" style="text-align:center;font-size:12px;margin-top:6px">' + f.bld + ' 근처 · 건강 미션 ' + planDone(fi) + ' / 3</div></div>';
+  });
+  h += '<div class="fam"><h4>전설</h4><div class="frow"><div class="t" data-act="planleg" style="cursor:pointer"><img src="' + PLAN_ART.serin + '" alt="" style="width:100%;max-width:130px;height:auto;aspect-ratio:1;filter:none"><b>세린이</b></div></div></div>';
+  return '<h2 style="margin:26px 0 4px;font-size:18px">건물 몬스터 (' + got + ' / ' + total + ')</h2><p class="muted" style="font-size:13px">건물 근처에서 1단계를 잡고, 그 건물의 건강 미션을 하면 진화형을 잡을 수 있어요. 시범 기능이에요.</p><div class="dexv" style="margin-top:20px">' + h + '</div>';
+};
+
+document.addEventListener('click', function (e) {
+  var t = e.target.closest && e.target.closest('[data-act]'); if (!t) return; var a = t.dataset.act;
+  if (a === 'plancatch') { $('infoSheet').classList.remove('open'); planAR(+t.dataset.f, +t.dataset.i); }
+  else if (a === 'planmis') planMission(+t.dataset.f, +t.dataset.k);
+  else if (a === 'planback') { planKill(); openPlanMon(+t.dataset.f, planShow(+t.dataset.f).i); }
+  else if (a === 'infoclose') planKill();
+});
+(function () { var s = document.createElement('style'); s.textContent = '.ar .p2d{width:min(64%,300px);height:auto;filter:drop-shadow(0 14px 14px rgba(0,0,0,.45));animation:p2f 2.4s ease-in-out infinite;cursor:pointer;touch-action:manipulation}@keyframes p2f{50%{transform:translateY(-14px)}}'; document.head.appendChild(s); })();
+
 
 applyTod();
 load();
