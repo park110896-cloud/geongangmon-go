@@ -1999,7 +1999,7 @@ function reviewItems() {
     { id: 'vx1', virtual: true, who: '학생 A (가상 예시)', geo: { st: 'near', d: 41 }, status: 'APPROVED', coins: 50 },
     { id: 'vx2', virtual: true, who: '학생 B (가상 예시)', geo: { st: 'far', d: 2300 }, status: 'APPROVED', coins: 50 }
   ];
-  var mine = ds.proofs.map(function (p, i) { return { id: p.id, mine: true, who: '내 제출', p: p, idx: i, rv: p.rv, geo: p.geo || { st: 'unknown' }, status: p.status, coins: p.captured ? ((ds.catches.filter(function (c) { return c.missionId === 'gym15'; })[0] || {}).coins || 0) : 0 }; });
+  var mine = ds.proofs.map(function (p, i) { return { id: p.id, mine: true, who: p.plan ? '내 제출 · ' + p.plan.t : '내 제출', p: p, idx: i, rv: p.rv, geo: p.geo || { st: 'unknown' }, status: p.status, coins: p.plan ? p.plan.coins : p.captured ? ((ds.catches.filter(function (c) { return c.missionId === 'gym15'; })[0] || {}).coins || 0) : 0 }; });
   return mine.concat(ds.rvx).map(function (it, i) { it.why = (it.geo.st !== 'near') ? '위치 확인 실패 · 전수 검수' : ((i % 3 === 0) ? '무작위 표본' : ''); return it; });
 }
 function openReview() {
@@ -2023,7 +2023,7 @@ function reviewAct(id, bad) {
   if (!bad) { if (it.mine) it.p.rv = 'ok'; else it.rv = 'ok'; var v = (ds.rvx || []).filter(function (x) { return x.id === id; })[0]; if (v) v.rv = 'ok'; toast('정상으로 확인했어요.'); }
   else {
     var amt = it.coins || 0; ds.claw = ds.claw || [];
-    if (it.mine) { ds.coins = Math.max(0, ds.coins - amt); it.p.status = 'REVOKED'; it.p.captured = false; ds.catches = ds.catches.filter(function (c) { return c.missionId !== 'gym15'; }); }
+    if (it.mine) { ds.coins = Math.max(0, ds.coins - amt); it.p.status = 'REVOKED'; it.p.captured = false; if (it.p.plan) { var pb = PLAN[it.p.plan.fi].bld; if (soc.plan.done[pb]) delete soc.plan.done[pb][it.p.plan.k]; socSave(); } else ds.catches = ds.catches.filter(function (c) { return c.missionId !== 'gym15'; }); }
     else { var v2 = ds.rvx.filter(function (x) { return x.id === id; })[0]; v2.status = 'REVOKED'; }
     ds.claw.push({ who: it.who, amount: amt });
     toast('부정으로 판정해서 ' + amt + 'P를 회수했어요.' + (it.mine ? '' : ' (가상 예시)'));
@@ -2056,7 +2056,7 @@ document.addEventListener('click', function (e) {
 
 /* ===== v7 시범: 건물 몬스터 (2D) — 1단계는 건물 근처에서 포획, 진화형은 그 건물에서 건강 미션을 하면 포획 ===== */
 if (!soc.plan) soc.plan = { caught: {}, done: {} };
-var PLAN_PTS = [30, 40, 50], PLAN_NEAR = 90, PLAN_NEED = [0, 1, 3], PLAN_SEC = 10;
+var PLAN_PTS = [30, 40, 50], PLAN_NEAR = 90, PLAN_NEED = [0, 1, 1], PLAN_SEC = 10;
 function planBpos(bld) { try { var M = mapPrep(), p = (mapStage && mapStage.sp && mapStage.sp[bld]) || (M.by[bld] && M.by[bld].c); return p || null; } catch (e) { return null; } }
 function planDist(bld) { var p = planBpos(bld); if (!p) return null; return Math.round(Math.hypot(mapState.x - p[0], mapState.z + p[1])); }
 function planDone(fi) { var d = soc.plan.done[PLAN[fi].bld] || {}; return Object.keys(d).length; }
@@ -2077,7 +2077,7 @@ function planKill() { clearInterval(planTimer); planTimer = null; }
 function openPlanMon(fi, i) {
   planKill();
   var f = PLAN[fi], m = f.m[i], st = planState(fi, i), d = planDist(f.bld), near = d != null && d <= PLAN_NEAR, done = soc.plan.done[f.bld] || {}, n = planDone(fi);
-  var mis = f.mission.split(', ');
+  var mis = planMisList(fi);
   var tag = st === 'caught' ? '잡음' : (st === 'ready' ? '잡을 수 있어요' : '잠김');
   var h = '<div class="info"><img src="' + PLAN_ART[m[0]] + '" alt="" style="display:block;width:132px;height:132px;margin:0 auto 10px' + (st === 'caught' ? '' : ';filter:' + (st === 'ready' ? 'none' : 'brightness(.55) grayscale(.6)')) + '">' +
     '<h3 style="text-align:center">' + m[1] + '</h3><div class="sub" style="text-align:center"><span class="tagx">시범</span>' + (i + 1) + ' / 3단계 · ' + f.dept + '</div>' +
@@ -2089,43 +2089,59 @@ function openPlanMon(fi, i) {
   else msg = d == null ? '지도에서 ' + f.bld + ' 근처로 가 보세요.' : (near ? '지금 잡을 수 있어요. +' + PLAN_PTS[i] + '포인트' : f.bld + '에서 약 ' + d + ' m 떨어져 있어요. ' + (d - PLAN_NEAR) + ' m 더 가까이 가면 잡을 수 있어요.');
   h += '<div class="box">' + msg + '</div>';
   if (st === 'ready' && near) h += '<button type="button" class="btn gold" data-act="plancatch" data-f="' + fi + '" data-i="' + i + '">잡으러 가기</button>';
-  h += '<div class="box"><b>' + f.bld + ' 건강 미션</b> (' + n + ' / 3)<div style="margin-top:8px">' + mis.map(function (t, k) {
+  h += '<div class="box"><b>' + f.bld + ' 건강 미션</b> (' + n + ' / ' + mis.length + ') · 하고 사진으로 인증해요<div style="margin-top:8px">' + mis.map(function (mm, k) {
     var ok = !!done[k];
-    return '<div style="display:flex;align-items:center;gap:8px;margin:6px 0"><span style="flex:1">' + (ok ? '✓ ' : '') + t + '</span>' +
-      (ok ? '<span class="tagx">완료</span>' : (near ? '<button type="button" class="btn" style="margin:0;padding:6px 12px;width:auto" data-act="planmis" data-f="' + fi + '" data-k="' + k + '">하기 +10P</button>' : '<span class="muted" style="font-size:12px">건물 근처에서</span>')) + '</div>';
+    return '<div style="display:flex;align-items:center;gap:8px;margin:8px 0"><span style="flex:1">' + (ok ? '✓ ' : '') + '<b>' + mm[0] + '</b><br><span class="muted" style="font-size:12px">' + mm[2] + ' · ' + mm[1] + '</span></span>' +
+      (ok ? '<span class="tagx">완료</span>' : (near ? '<button type="button" class="btn" style="margin:0;padding:6px 12px;width:auto" data-act="planmis" data-f="' + fi + '" data-k="' + k + '">사진 인증 +' + PLAN_MPTS + 'P</button>' : '<span class="muted" style="font-size:12px">건물 근처에서</span>')) + '</div>';
   }).join('') + '</div></div>';
   h += '<div class="box">진화 순서: ' + f.m.map(function (x, k) { return (planCaught(fi, k) ? '✓' : '') + (k === i ? '<b>' + x[1] + '</b>' : x[1]); }).join(' › ') +
-    '<br><span class="muted" style="font-size:12px">시범: 1단계는 건물 근처에서, 2단계는 미션 1개, 3단계는 미션 3개를 하면 잡을 수 있어요. 실제 계획은 미션 15회 · 60회예요.</span></div>' +
+    '<br><span class="muted" style="font-size:12px">시범: 1단계는 건물 근처에서 잡고, 미션을 한 번 하면 2단계와 3단계를 차례로 잡을 수 있어요. 실제 계획은 미션 15회 · 60회예요.</span></div>' +
     '<button type="button" class="btn ghost" data-act="infoclose">닫기</button></div>';
   $('infoBody').innerHTML = h; $('infoSheet').classList.add('open');
 }
 
-var PLAN_HOW = {
-  '아침 식사': '아침 식사 사진이나 기록을 남겨 보세요.', '채소·과일 섭취': '채소나 과일을 한 접시 먹어 보세요.', '균형 잡힌 식사': '탄수화물·단백질·채소를 함께 챙겨 보세요.',
-  '준비운동': '목, 어깨, 발목을 천천히 돌려 풀어 주세요.', '수분 섭취': '물 한 컵을 천천히 마셔 보세요.', '충분한 회복 및 정리운동': '숨을 고르며 다리와 허리를 늘려 주세요.',
-  '손목 스트레칭': '손목을 위아래로 천천히 꺾어 늘려 주세요.', '작업 중 휴식': '화면에서 눈을 떼고 멀리 보세요.', '바른 자세 유지': '허리를 펴고 어깨를 내려 주세요.',
-  '명상': '눈을 감고 숨을 천천히 쉬어 보세요.', '규칙적 식사': '끼니를 거르지 않는 계획을 떠올려 보세요.', '하루 30분 캠퍼스 산책': '캠퍼스를 걸으며 몸을 풀어 보세요.'
+var PLAN_MIS = {
+  '율곡관': [['편의점 건강 간식 고르기', '편의점에서 고른 간식과 영양성분표가 보이게', '불규칙한 식습관 · 영양 불균형']],
+  '용덕관': [['준비운동 10분', '준비운동 하는 모습이나 운동 장소가 보이게', '과도한 운동 · 회복 부족']],
+  '군자관': [['손목 스트레칭 10분', '손목을 늘리는 모습이나 작업 장소가 보이게', '손목 통증 · 반복 작업']],
+  '광개토관': [['캠퍼스 산책 10분', '걷는 길이 보이게', '스트레스 · 과도한 일정']]
 };
-function planMission(fi, k) {
-  var f = PLAN[fi], t = f.mission.split(', ')[k], left = PLAN_SEC, tok = {};
-  planKill();
-  var draw = function () {
-    $('infoBody').innerHTML = '<div class="info"><h3>' + t + '</h3><div class="sub"><span class="tagx">시범</span>' + f.bld + '</div>' +
-      '<div class="box">' + (PLAN_HOW[t] || '안내에 따라 해 보세요.') + '</div>' +
-      '<div class="coin" style="text-align:center;margin:10px 0"><strong style="font-size:56px">' + left + '</strong></div>' +
-      '<div class="box muted" style="font-size:12px">시범 버전은 시간이 지나면 완료돼요. 실제로는 사진이나 기록으로 확인할 계획이에요.</div>' +
-      '<button type="button" class="btn ghost" data-act="planback" data-f="' + fi + '">그만두기</button></div>';
-  };
-  draw();
-  planTimer = setInterval(function () {
-    if (!$('infoSheet').classList.contains('open')) return planKill();
-    left--; if (left > 0) return draw();
-    planKill();
-    var g = gain(10); soc.plan.done[f.bld] = soc.plan.done[f.bld] || {}; soc.plan.done[f.bld][k] = 1; mark('plan'); socSave();
-    toast(t + ' 완료!' + (g > 0 ? ' +' + g + '포인트' : ' (오늘 포인트 상한)')); render();
-    openPlanMon(fi, planShow(fi).i);
-  }, 1000);
+var PLAN_MPTS = 20;
+function planMisList(fi) { return PLAN_MIS[PLAN[fi].bld]; }
+function geoPlan(bld) {
+  return new Promise(function (res) {
+    if (!navigator.geolocation) { res({ st: 'unknown' }); return; }
+    var done = false, fin = function (o) { if (!done) { done = true; res(o); } };
+    setTimeout(function () { fin({ st: 'unknown' }); }, 4500);
+    navigator.geolocation.getCurrentPosition(function (p) {
+      var q = planBpos(bld), d = q ? Math.round(dxy(toXY(p.coords), q)) : 99999;
+      fin({ st: (d <= 150 && p.coords.accuracy <= 100) ? 'near' : 'far', d: d });
+    }, function () { fin({ st: 'unknown' }); }, { enableHighAccuracy: true, maximumAge: 30000, timeout: 4000 });
+  });
 }
+async function planMission(fi, k) {
+  var f = PLAN[fi], mm = planMisList(fi)[k];
+  $('infoSheet').classList.remove('open');
+  cam.plan = { fi: fi, k: k, t: f.bld + ' ' + mm[0] };
+  await openCamera();
+  var h = document.querySelector('#cam .hint');
+  if (h) h.innerHTML = f.bld + ' · ' + mm[0] + '<br>' + mm[1] + ' 찍어 주세요.' + ((IS_DEMO && !cam.real) ? '<br>(카메라를 켤 수 없어 시안 화면으로 보여요)' : '');
+}
+var _submitShot7 = submitShot;
+submitShot = async function () {
+  if (!cam.plan) return _submitShot7();
+  var pl = cam.plan, f = PLAN[pl.fi], b = document.querySelector('[data-act=submit]'); if (b) { b.disabled = true; b.textContent = '위치 확인 중...'; }
+  try {
+    var geo = await geoPlan(f.bld), g = gain(PLAN_MPTS);
+    ds.proofs.push({ id: 'pm' + ds.proofs.length, missionId: 'plan', status: 'APPROVED', captured: false, submittedAt: new Date().toString(), geo: geo, img: cam.shot.url, plan: { fi: pl.fi, k: pl.k, t: pl.t, coins: g } });
+    soc.plan.done[f.bld] = soc.plan.done[f.bld] || {}; soc.plan.done[f.bld][pl.k] = 1; mark('plan'); socSave();
+    closeCamera(); cam.plan = null;
+    toast(pl.t + ' 인증 완료! ' + (g > 0 ? '+' + g + '포인트' : '(오늘 포인트 상한)') + (geo.st === 'near' ? '' : ' 위치가 멀어서 검수 대상으로 표시했어요.')); render();
+    openPlanMon(pl.fi, planShow(pl.fi).i);
+  } catch (e) { if (b) { b.disabled = false; b.textContent = '이 사진으로 제출하기'; } toast(e.message); }
+};
+var _closeCamera7 = closeCamera;
+closeCamera = function () { _closeCamera7(); };
 
 /* ---- 2D 카메라 포획 ---- */
 function planAR(fi, i) {
@@ -2177,7 +2193,7 @@ planDex = function () {
       var have = planCaught(fi, i); total++; if (have) got++;
       h += (i ? '<span class="arw">›</span>' : '') + '<div class="t' + (have ? ' have' : '') + '" data-act="planmon" data-f="' + fi + '" data-i="' + i + '" style="cursor:pointer"><img class="' + (have ? '' : 'sil') + '" src="' + PLAN_ART[m[0]] + '" alt="" style="width:100%;max-width:104px;height:auto;aspect-ratio:1"><b>' + (have || i === 0 ? m[1] : '???') + '</b></div>';
     });
-    h += '</div><div class="muted" style="text-align:center;font-size:12px;margin-top:6px">' + f.bld + ' 근처 · 건강 미션 ' + planDone(fi) + ' / 3</div></div>';
+    h += '</div><div class="muted" style="text-align:center;font-size:12px;margin-top:6px">' + f.bld + ' 근처 · 건강 미션 ' + planDone(fi) + ' / 1</div></div>';
   });
   h += '<div class="fam"><h4>전설</h4><div class="frow"><div class="t" data-act="planleg" style="cursor:pointer"><img src="' + PLAN_ART.serin + '" alt="" style="width:100%;max-width:130px;height:auto;aspect-ratio:1;filter:none"><b>세린이</b></div></div></div>';
   return '<h2 style="margin:26px 0 4px;font-size:18px">건물 몬스터 (' + got + ' / ' + total + ')</h2><p class="muted" style="font-size:13px">건물 근처에서 1단계를 잡고, 그 건물의 건강 미션을 하면 진화형을 잡을 수 있어요. 시범 기능이에요.</p><div class="dexv" style="margin-top:20px">' + h + '</div>';
@@ -2187,7 +2203,7 @@ document.addEventListener('click', function (e) {
   var t = e.target.closest && e.target.closest('[data-act]'); if (!t) return; var a = t.dataset.act;
   if (a === 'plancatch') { $('infoSheet').classList.remove('open'); planAR(+t.dataset.f, +t.dataset.i); }
   else if (a === 'planmis') planMission(+t.dataset.f, +t.dataset.k);
-  else if (a === 'planback') { planKill(); openPlanMon(+t.dataset.f, planShow(+t.dataset.f).i); }
+  
   else if (a === 'infoclose') planKill();
 });
 (function () { var s = document.createElement('style'); s.textContent = '.ar .p2d{width:min(64%,300px);height:auto;filter:drop-shadow(0 14px 14px rgba(0,0,0,.45));animation:p2f 2.4s ease-in-out infinite;cursor:pointer;touch-action:manipulation}@keyframes p2f{50%{transform:translateY(-14px)}}'; document.head.appendChild(s); })();
